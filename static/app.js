@@ -22,7 +22,7 @@ const DB_NAME = "folha-estudo-arquivos";
 const DB_VERSION = 1;
 const STORE_NAME = "arquivos";
 const LIFE_STRUCTURE = [
-  "Título da série",
+  "Título da ministração ou da série",
   "Linha do culto",
   "Momento Generosidade",
   "Aviso/Agenda",
@@ -308,7 +308,7 @@ function renderPreview() {
         <span>Estudo Life Group</span>
         <h3>Estudo de Life Group</h3>
       </header>
-      ${data.titulo ? `<p class="previewSeries"><strong>Série:</strong> ${escapeHtml(data.titulo)}</p>` : ""}
+      ${data.titulo ? `<p class="previewSeries">${escapeHtml(data.titulo)}</p>` : ""}
       ${data.subtitulo ? `<p class="previewSubtitle">${escapeHtml(data.subtitulo)}</p>` : ""}
       ${renderPreviewSection("Momento Generosidade", data.momentoGenerosidade)}
       ${renderPreviewAgenda(data.avisos)}
@@ -682,7 +682,7 @@ function setMode(tipo = "life_group") {
   const isTadel = state.tipo === "tadel";
   document.body.classList.toggle("isTadel", isTadel);
   $("modeEyebrow").textContent = isTadel ? "Resumo TADEL" : "Life Group";
-  $("tituloLabel").textContent = isTadel ? "Título do TADEL" : "Título da série";
+  $("tituloLabel").textContent = isTadel ? "Título do TADEL" : "Título da ministração ou da série";
   $("subtituloLabel").textContent = isTadel ? "Data ou linha do encontro" : "Linha do culto";
   $("resumoLabel").textContent = isTadel ? "Resumo introdutório" : "Resumo";
   $("conteudoLabel").textContent = isTadel ? "Conteúdo resumido" : "Momento da visão";
