@@ -351,7 +351,7 @@ function renderFiles() {
 
   const header = document.createElement("div");
   header.className = "savedTableHeader";
-  header.innerHTML = "<span>Documento</span><span>Editado por</span><span>Data</span><span></span><span>Status</span>";
+  header.innerHTML = "<span>Documento</span><span>Criado por</span><span>Data</span><span></span><span>Status</span>";
   table.append(header);
 
   files.forEach((file) => {
