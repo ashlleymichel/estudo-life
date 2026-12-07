@@ -1025,3 +1025,95 @@ body.hasShell .dropzone.dragging {
 .dropzone.dragging > strong {
   color: var(--ui-blue, #1f5aa6);
 }
+
+/* ---------- Arquivos salvos: títulos mais leves e botões lado a lado ---------- */
+body.hasShell .savedDocCell span {
+  font-weight: 600;
+}
+
+@media (min-width: 1101px) {
+  body.hasShell .savedTableHeader,
+  body.hasShell .savedTableRow {
+    grid-template-columns: minmax(260px, 2fr) minmax(150px, 0.9fr) minmax(110px, 0.6fr) max-content 96px;
+  }
+}
+
+body.hasShell .savedInlineActions {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+body.hasShell .savedInlineActions > * {
+  flex: 0 0 auto;
+}
+
+/* Tablet: tabela sem rolagem lateral e botões sempre visíveis numa linha abaixo */
+@media (min-width: 701px) and (max-width: 1100px) {
+  body.hasShell .savedTableHeader,
+  body.hasShell .savedTableRow {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) max-content 96px;
+    min-width: 0;
+  }
+
+  body.hasShell .savedTableHeader span:nth-child(4) {
+    display: none;
+  }
+
+  body.hasShell .savedTableRow {
+    grid-template-areas:
+      "doc creator date status"
+      "actions actions actions actions";
+    row-gap: 10px;
+    padding: 14px 16px;
+  }
+
+  body.hasShell .savedTableRow .savedDocCell {
+    grid-area: doc;
+  }
+
+  body.hasShell .savedTableRow .savedDocCell span {
+    white-space: normal;
+  }
+
+  body.hasShell .savedTableRow .savedAuthorCell {
+    grid-area: creator;
+  }
+
+  body.hasShell .savedTableRow .savedDateCell {
+    grid-area: date;
+  }
+
+  body.hasShell .savedTableRow .savedStatusPill {
+    grid-area: status;
+  }
+
+  body.hasShell .savedTableRow .savedInlineActions {
+    grid-area: actions;
+    justify-content: flex-start;
+    gap: 8px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  body.hasShell .savedTableRow .savedInlineActions .secondaryAction,
+  body.hasShell .savedTableRow .savedInlineActions .download,
+  body.hasShell .savedTableRow .savedInlineActions .deleteSaved {
+    min-height: 34px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+
+  body.hasShell .savedTableRow .savedInlineActions .deleteSaved {
+    margin-left: auto;
+    color: var(--danger, #b42318);
+    background: transparent;
+    border: 1px solid currentColor;
+  }
+}
+
+/* Celular: título menos pesado também */
+@media (max-width: 700px) {
+  body.hasShell .savedDocCell span {
+    font-weight: 600;
+  }
+}
