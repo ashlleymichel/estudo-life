@@ -976,3 +976,10 @@ body.hasShell .editPage {
   height: 30px;
   transform: scale(1.5);
 }
+
+/* Menu recolhido: cards só com contorno, sem sombra */
+body.shellCollapsed .shellBrand,
+body.shellCollapsed .shellUser {
+  border: 1px solid var(--ui-border);
+  box-shadow: none;
+}
