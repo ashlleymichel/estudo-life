@@ -74,7 +74,7 @@ function canDelete(file) {
   if (file.local) {
     return true;
   }
-  return Boolean(currentUserId) && (!file.userId || file.userId === currentUserId);
+  return Boolean(currentUserId);
 }
 
 async function deleteFile(file) {
@@ -505,9 +505,7 @@ confirmDeleteBtn.addEventListener("click", async () => {
   } catch (error) {
     confirmDeleteBtn.disabled = false;
     confirmDeleteBtn.textContent = "Excluir";
-    deleteModalMessage.textContent = /confirmar a exclusão/i.test(error.message || "")
-      ? "Só quem criou este arquivo pode excluí-lo."
-      : "Não foi possível excluir esse arquivo no banco de dados. Tente novamente.";
+    deleteModalMessage.textContent = "Não foi possível excluir esse arquivo no banco de dados. Tente novamente.";
   }
 });
 
