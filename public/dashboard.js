@@ -80,7 +80,7 @@ async function loadFiles() {
     throw new Error("Falha ao carregar arquivos.");
   }
   const files = (await window.folhaSupabase.listStudyFiles()) || [];
-  return files.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  return files.sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt));
 }
 
 function renderFiles(files) {
@@ -89,7 +89,7 @@ function renderFiles(files) {
     recent.innerHTML = '<p class="emptyState compactEmpty">Nenhum PDF salvo ainda.</p>';
     return;
   }
-  recent.innerHTML = '<div class="dashboardTableHeader"><span>Documento</span><span>Criado por</span><span>Data</span><span>Status</span></div>';
+  recent.innerHTML = '<div class="dashboardTableHeader"><span>Documento</span><span>Editado por</span><span>Data</span><span>Status</span></div>';
   items.forEach((file) => {
     const row = document.createElement("a");
     row.className = "dashboardRow";
@@ -114,7 +114,7 @@ function renderFiles(files) {
 
     const date = document.createElement("span");
     date.className = "dashboardDateCell";
-    date.textContent = formatTableDate(file.createdAt);
+    date.textContent = formatTableDate(file.updatedAt || file.createdAt);
 
     const status = document.createElement("span");
     status.className = "savedStatusPill";

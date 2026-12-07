@@ -301,12 +301,12 @@ function filteredFiles() {
   });
   files.sort((a, b) => {
     if (sort === "oldest") {
-      return new Date(a.createdAt) - new Date(b.createdAt);
+      return new Date(a.updatedAt || a.createdAt) - new Date(b.updatedAt || b.createdAt);
     }
     if (sort === "title") {
       return (a.title || "").localeCompare(b.title || "", "pt-BR");
     }
-    return new Date(b.createdAt) - new Date(a.createdAt);
+    return new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt);
   });
   return files;
 }
@@ -351,7 +351,7 @@ function renderFiles() {
 
   const header = document.createElement("div");
   header.className = "savedTableHeader";
-  header.innerHTML = "<span>Documento</span><span>Criado por</span><span>Data</span><span></span><span>Status</span>";
+  header.innerHTML = "<span>Documento</span><span>Editado por</span><span>Data</span><span></span><span>Status</span>";
   table.append(header);
 
   files.forEach((file) => {
@@ -383,7 +383,7 @@ function renderFiles() {
 
     const date = document.createElement("span");
     date.className = "savedDateCell";
-    date.textContent = formatTableDate(file.createdAt);
+    date.textContent = formatTableDate(file.updatedAt || file.createdAt);
 
     const actions = document.createElement("div");
     actions.className = "savedInlineActions";
