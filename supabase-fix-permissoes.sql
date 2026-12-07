@@ -1,6 +1,5 @@
--- Folha de Estudo: permissões + exclusão só pelo dono do arquivo.
+-- Folha de Estudo: permissões. Qualquer pessoa logada da equipe pode editar e excluir arquivos salvos.
 -- Rodar no Supabase: SQL Editor > New query > colar > Run.
--- Arquivos antigos sem dono (user_id vazio) continuam podendo ser excluídos por qualquer pessoa logada.
 
 grant usage on schema public to anon, authenticated;
 grant select on public.profiles to anon, authenticated;
@@ -9,22 +8,19 @@ grant select on public.saved_files to anon, authenticated;
 grant insert, update, delete on public.saved_files to authenticated;
 
 drop policy if exists "saved_files_delete_own" on public.saved_files;
-create policy "saved_files_delete_own"
+drop policy if exists "saved_files_delete_team" on public.saved_files;
+create policy "saved_files_delete_team"
 on public.saved_files for delete
 to authenticated
-using (auth.uid() = user_id or user_id is null);
+using (true);
 
 drop policy if exists "study_pdfs_delete_own_folder" on storage.objects;
-create policy "study_pdfs_delete_own_folder"
+drop policy if exists "study_pdfs_delete_team" on storage.objects;
+create policy "study_pdfs_delete_team"
 on storage.objects for delete
 to authenticated
-using (
-  bucket_id = 'study-pdfs'
-  and (
-    split_part(name, '/', 1) = auth.uid()::text
-    or split_part(name, '/', 1) = 'public'
-  )
-);
+using (bucket_id = 'study-pdfs');
+
 
 -- ===== Edição compartilhada: salvar por cima do mesmo arquivo =====
 -- Qualquer pessoa logada da equipe pode editar uma folha; o dono (quem criou) não muda

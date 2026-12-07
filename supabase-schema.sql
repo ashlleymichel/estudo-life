@@ -62,10 +62,18 @@ with check (auth.uid() = user_id);
 
 
 drop policy if exists "saved_files_delete_own" on public.saved_files;
-create policy "saved_files_delete_own"
+drop policy if exists "saved_files_delete_team" on public.saved_files;
+create policy "saved_files_delete_team"
 on public.saved_files for delete
 to authenticated
-using (auth.uid() = user_id or user_id is null);
+using (true);
+
+drop policy if exists "study_pdfs_delete_own_folder" on storage.objects;
+drop policy if exists "study_pdfs_delete_team" on storage.objects;
+create policy "study_pdfs_delete_team"
+on storage.objects for delete
+to authenticated
+using (bucket_id = 'study-pdfs');
 
 insert into storage.buckets (id, name, public)
 values
@@ -101,17 +109,6 @@ with check (
   and split_part(name, '/', 1) = auth.uid()::text
 );
 
-drop policy if exists "study_pdfs_delete_own_folder" on storage.objects;
-create policy "study_pdfs_delete_own_folder"
-on storage.objects for delete
-to authenticated
-using (
-  bucket_id = 'study-pdfs'
-  and (
-    split_part(name, '/', 1) = auth.uid()::text
-    or split_part(name, '/', 1) = 'public'
-  )
-);
 
 drop policy if exists "profile_photos_read_all" on storage.objects;
 create policy "profile_photos_read_all"

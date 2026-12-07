@@ -49,7 +49,7 @@ http://127.0.0.1:8787
 
 Os arquivos salvos ficam no Supabase (tabela `saved_files` e bucket `study-pdfs`) e aparecem para toda a equipe logada.
 Se o Supabase estiver fora do ar, a plataforma mostra um erro ao salvar; o PDF continua podendo ser baixado.
-Só quem criou um arquivo pode excluí-lo (políticas em `supabase-fix-permissoes.sql`).
+Qualquer pessoa logada pode editar (salvando por cima do mesmo arquivo) e excluir arquivos; a lista mostra quem editou por último (políticas em `supabase-fix-permissoes.sql`).
 
 ## Formatos aceitos
 
