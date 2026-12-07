@@ -1,7 +1,7 @@
 // Estrutura comum das páginas internas: barra lateral (desktop) e menu (celular).
 (() => {
   const ICONS = {
-    home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-5h4v5"/>',
+    home: '<path d="M2.125 7.08339C2.12495 6.87731 2.16986 6.6737 2.2566 6.48677C2.34334 6.29984 2.46982 6.13408 2.62721 6.00105L7.58554 1.75105C7.84124 1.53495 8.16521 1.41638 8.5 1.41638C8.83479 1.41638 9.15876 1.53495 9.41446 1.75105L14.3728 6.00105C14.5302 6.13408 14.6567 6.29984 14.7434 6.48677C14.8301 6.6737 14.875 6.87731 14.875 7.08339V13.4584C14.875 13.8341 14.7257 14.1944 14.4601 14.4601C14.1944 14.7258 13.8341 14.8751 13.4583 14.8751H3.54167C3.16594 14.8751 2.80561 14.7258 2.53993 14.4601C2.27426 14.1944 2.125 13.8341 2.125 13.4584V7.08339Z"/><path d="M6.375 12.2084H10.625"/>',
     create: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9 14h6"/>',
     saved: '<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
     profile: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
@@ -11,8 +11,13 @@
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
   };
 
-  const icon = (name) =>
-    `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  // Ícones desenhados em outra grade (viewBox próprio)
+  const VIEWBOX = { home: ["0 0 17 17", "1.5"] };
+
+  const icon = (name) => {
+    const [box, width] = VIEWBOX[name] || ["0 0 24 24", "1.7"];
+    return `<svg viewBox="${box}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  };
 
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   const page =
