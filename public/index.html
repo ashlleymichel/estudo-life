@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Folha de Estudo</title>
     <meta name="description" content="Crie, revise e exporte suas folhas de estudo." />
-    <link rel="stylesheet" href="/styles.css?v=77" />
+    <link rel="stylesheet" href="/styles.css?v=82" />
   </head>
   <body>
     <main class="appFrame">
@@ -70,7 +70,7 @@
             </section>
           </aside>
 
-          <input id="pdfFile" name="arquivo" type="file" accept=".pdf,.doc,.docx,.rtf,.odt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+          <input id="pdfFile" name="arquivo" type="file" accept=".pdf,.doc,.docx,.rtf,.odt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/rtf,text/rtf,application/vnd.oasis.opendocument.text" />
         </form>
 
         <div id="contentTypeModal" class="modalOverlay hidden" role="dialog" aria-modal="true" aria-labelledby="contentTypeTitle">
@@ -136,6 +136,11 @@
 
         <div class="reviewLayout hidden" id="reviewLayout">
           <div class="reviewMain">
+          <div id="verseCheck" class="verseCheck hidden" role="note">
+            <strong>Confira os versículos antes de salvar</strong>
+            <p>Estes textos foram escritos pela IA e não estavam no esboço enviado. Compare com a NAA: <span id="verseCheckList"></span></p>
+            <button id="verseCheckClose" type="button" aria-label="Fechar aviso">Entendi</button>
+          </div>
             <section id="previewPane" class="previewPane" aria-label="Prévia da folha de estudo">
               <p class="previewEmpty">A prévia aparecerá aqui depois que você gerar o PDF.</p>
             </section>
@@ -215,7 +220,7 @@
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-    <script src="/supabase-client.js?v=5"></script>
-    <script src="/app.js?v=72"></script>
+    <script src="/supabase-client.js?v=6"></script>
+    <script src="/app.js?v=73"></script>
   </body>
 </html>

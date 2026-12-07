@@ -58,6 +58,7 @@ const folhaSupabase = (() => {
   function mapSavedFile(row) {
     return {
       id: row.id,
+      userId: row.user_id || "",
       name: row.name || "folha-de-estudo-life-group.pdf",
       title: row.title || "Folha de Estudo Life Group",
       status: row.status || "Concluído",
