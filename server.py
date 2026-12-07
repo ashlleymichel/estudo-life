@@ -5,9 +5,8 @@ import shutil
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
+import unicodedata
 import zipfile
-import base64
-from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -34,9 +33,6 @@ ROOT = Path(__file__).resolve().parent
 STATIC_DIR = ROOT / "public"
 LOGO_PATH = ROOT / "LOGO" / "LOGO.svg"
 OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
-SAVED_FILES_PATH = ROOT / "data" / "saved-files.json"
-GITHUB_API = "https://api.github.com"
-GITHUB_STORAGE_PATH = os.environ.get("GITHUB_STORAGE_PATH", "data/saved-files.json")
 
 DEFAULT_GENEROSIDADE = (
     'Todas as ofertas dos "Life Groups" são destinadas ao ministério Amor em Ação. '
@@ -52,7 +48,6 @@ DEFAULT_VISAO = (
     "de onde estamos e avançando para todo o mundo."
 )
 
-DEFAULT_AVISOS = "Encontro com Deus: 14 a 16 de agosto / inscrições abertas / informações com seu líder"
 FIRST_QUESTION = "Compartilhe conosco o que essa Palavra de domingo falou com você."
 
 MODEL_STRUCTURE_GUIDE = (
@@ -388,22 +383,184 @@ def extract_text_from_docx(docx_path):
     return normalize_text("\n".join(paragraphs))
 
 
+def extract_text_from_odt(odt_path):
+    try:
+        with zipfile.ZipFile(odt_path) as odt:
+            xml = odt.read("content.xml")
+    except Exception as exc:
+        raise RuntimeError("Não foi possível ler o arquivo ODT enviado.") from exc
+
+    root = ET.fromstring(xml)
+    text_ns = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+
+    def node_text(node):
+        parts = [node.text or ""]
+        for child in node:
+            tag = child.tag.split("}")[-1]
+            if tag == "s":
+                parts.append(" " * int(child.get(f"{{{text_ns}}}c", "1")))
+            elif tag == "tab":
+                parts.append("\t")
+            elif tag == "line-break":
+                parts.append("\n")
+            elif tag not in {"note", "annotation"}:
+                parts.append(node_text(child))
+            parts.append(child.tail or "")
+        return "".join(parts)
+
+    paragraphs = []
+    for node in root.iter():
+        if node.tag in {f"{{{text_ns}}}p", f"{{{text_ns}}}h"}:
+            value = node_text(node).strip()
+            if value:
+                paragraphs.append(value)
+    return normalize_text("\n".join(paragraphs))
+
+
+RTF_SKIP_DESTINATIONS = {
+    "fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "header", "footer",
+    "headerl", "headerr", "footerl", "footerr", "xmlnstbl", "listtable", "listoverridetable",
+    "themedata", "colorschememapping", "datastore", "latentstyles", "generator", "rsidtbl",
+    "fldinst", "bkmkstart", "bkmkend", "filetbl", "revtbl", "pgdsctbl", "mmathPr",
+}
+
+
+def extract_text_from_rtf(rtf_path):
+    raw = Path(rtf_path).read_bytes().decode("latin-1", errors="ignore")
+    if not raw.lstrip().startswith("{\\rtf"):
+        raise RuntimeError("Não foi possível ler o arquivo RTF enviado.")
+    out = []
+    stack = []
+    skip = False
+    codepage = "cp1252"
+    unicode_skip = 1
+    pending_skip = 0
+    i = 0
+    length = len(raw)
+    while i < length:
+        char = raw[i]
+        if char == "{":
+            stack.append((skip, unicode_skip))
+            i += 1
+            continue
+        if char == "}":
+            skip, unicode_skip = stack.pop() if stack else (False, 1)
+            i += 1
+            continue
+        if char == "\\":
+            i += 1
+            if i >= length:
+                break
+            nxt = raw[i]
+            if nxt in "\\{}":
+                if not skip and not pending_skip:
+                    out.append(nxt)
+                elif pending_skip:
+                    pending_skip -= 1
+                i += 1
+                continue
+            if nxt == "'":
+                hex_value = raw[i + 1:i + 3]
+                i += 3
+                if pending_skip:
+                    pending_skip -= 1
+                    continue
+                if not skip:
+                    try:
+                        out.append(bytes([int(hex_value, 16)]).decode(codepage, errors="ignore"))
+                    except ValueError:
+                        pass
+                continue
+            if nxt == "*":
+                skip = True
+                i += 1
+                continue
+            if nxt in "~":
+                if not skip:
+                    out.append(" ")
+                i += 1
+                continue
+            if not nxt.isalpha():
+                i += 1
+                continue
+            match = re.match(r"([a-zA-Z]+)(-?\d+)? ?", raw[i:])
+            word, arg = match.group(1), match.group(2)
+            i += match.end()
+            if word in RTF_SKIP_DESTINATIONS:
+                skip = True
+            elif word == "ansicpg" and arg:
+                codepage = f"cp{arg}"
+            elif word == "uc" and arg:
+                unicode_skip = int(arg)
+            elif word == "u" and arg:
+                if not skip:
+                    value = int(arg)
+                    out.append(chr(value + 65536 if value < 0 else value))
+                pending_skip = unicode_skip
+            elif not skip:
+                if word in {"par", "line", "sect", "page", "row"}:
+                    out.append("\n")
+                elif word in {"tab", "cell"}:
+                    out.append("\t")
+                elif word == "emdash":
+                    out.append("—")
+                elif word == "endash":
+                    out.append("–")
+                elif word in {"lquote", "rquote"}:
+                    out.append("'")
+                elif word in {"ldblquote", "rdblquote"}:
+                    out.append('"')
+            continue
+        if char in "\r\n":
+            i += 1
+            continue
+        if pending_skip:
+            pending_skip -= 1
+        elif not skip:
+            out.append(char)
+        i += 1
+    return normalize_text("".join(out))
+
+
+def extract_text_with_converter(file_path):
+    commands = []
+    if shutil.which("textutil"):
+        commands.append(["textutil", "-convert", "txt", "-stdout", str(file_path)])
+    for tool in ("antiword", "catdoc"):
+        if shutil.which(tool):
+            commands.append([tool, str(file_path)])
+    for command in commands:
+        result = subprocess.run(command, check=False, capture_output=True, text=True)
+        if result.stdout.strip():
+            return normalize_text(result.stdout)
+    return ""
+
+
 def extract_text_from_document(file_path, filename):
     suffix = Path(filename).suffix.lower()
     if suffix == ".pdf":
-        return extract_text_from_pdf(file_path)
-    if suffix == ".docx":
-        return extract_text_from_docx(file_path)
-    if suffix in {".doc", ".rtf", ".odt"} and shutil.which("textutil"):
-        result = subprocess.run(
-            ["textutil", "-convert", "txt", "-stdout", str(file_path)],
-            check=False,
-            capture_output=True,
-            text=True,
+        text = extract_text_from_pdf(file_path)
+    elif suffix == ".docx":
+        text = extract_text_from_docx(file_path)
+    elif suffix == ".odt":
+        text = extract_text_from_odt(file_path)
+    elif suffix == ".rtf":
+        text = extract_text_from_rtf(file_path)
+    elif suffix == ".doc":
+        text = extract_text_with_converter(file_path)
+        if not text:
+            raise RuntimeError(
+                "Arquivos .doc (Word antigo) não podem ser lidos aqui. "
+                "Abra no Word ou Google Docs, salve como DOCX ou PDF e envie de novo."
+            )
+    else:
+        raise RuntimeError("Envie um arquivo PDF, DOCX, DOC, RTF ou ODT.")
+    if not text.strip():
+        raise RuntimeError(
+            "Não encontramos texto nesse arquivo. Se for um PDF escaneado (imagem), "
+            "envie a versão em Word ou um PDF com texto selecionável."
         )
-        if result.stdout.strip():
-            return normalize_text(result.stdout)
-    raise RuntimeError("Envie um arquivo PDF, DOCX, DOC, RTF ou ODT.")
+    return text
 
 
 def section_between(text, start_labels, end_labels):
@@ -485,140 +642,6 @@ def call_chatgpt_json(system_prompt, user_prompt, schema, timeout=45):
     if not output:
         raise RuntimeError("A OpenAI não retornou conteúdo para a folha.")
     return json.loads(output)
-
-
-def github_configured():
-    return bool(os.environ.get("GITHUB_TOKEN") and os.environ.get("GITHUB_REPO") and os.environ.get("GITHUB_BRANCH"))
-
-
-def github_request(path, method="GET", payload=None):
-    token = os.environ.get("GITHUB_TOKEN")
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    request = Request(
-        f"{GITHUB_API}{path}",
-        data=data,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-            "Content-Type": "application/json",
-            "X-GitHub-Api-Version": "2022-11-28",
-        },
-        method=method,
-    )
-    with urlopen(request, timeout=30) as response:
-        return json.loads(response.read().decode("utf-8") or "{}")
-
-
-def read_saved_records():
-    if github_configured():
-        repo = os.environ["GITHUB_REPO"]
-        branch = os.environ["GITHUB_BRANCH"]
-        path = f"/repos/{repo}/contents/{GITHUB_STORAGE_PATH}?ref={branch}"
-        try:
-            payload = github_request(path)
-            content = base64.b64decode(payload.get("content", "")).decode("utf-8")
-            records = json.loads(content or "[]")
-            return records if isinstance(records, list) else []
-        except HTTPError as exc:
-            if exc.code == 404:
-                return []
-            raise
-
-    if not SAVED_FILES_PATH.exists():
-        return []
-    try:
-        records = json.loads(SAVED_FILES_PATH.read_text(encoding="utf-8"))
-        return records if isinstance(records, list) else []
-    except json.JSONDecodeError:
-        return []
-
-
-def write_saved_records(records):
-    records = sorted(records, key=lambda item: item.get("createdAt", ""), reverse=True)
-    content = json.dumps(records, ensure_ascii=False, indent=2)
-    if github_configured():
-        repo = os.environ["GITHUB_REPO"]
-        branch = os.environ["GITHUB_BRANCH"]
-        path = f"/repos/{repo}/contents/{GITHUB_STORAGE_PATH}"
-        sha = None
-        try:
-            current = github_request(f"{path}?ref={branch}")
-            sha = current.get("sha")
-        except HTTPError as exc:
-            if exc.code != 404:
-                raise
-        body = {
-            "message": "Atualizar arquivos salvos da Folha de Estudo",
-            "content": base64.b64encode(content.encode("utf-8")).decode("ascii"),
-            "branch": branch,
-        }
-        if sha:
-            body["sha"] = sha
-        github_request(path, "PUT", body)
-        return
-
-    SAVED_FILES_PATH.parent.mkdir(parents=True, exist_ok=True)
-    SAVED_FILES_PATH.write_text(content + "\n", encoding="utf-8")
-
-
-def sanitize_saved_record(data, existing=None):
-    meta = dict(data or {})
-    editable = normalize_editable_payload(meta.get("data") if isinstance(meta.get("data"), dict) else meta)
-    now = meta.get("updatedAt") or ""
-    record_id = str(meta.get("id") or (existing or {}).get("id") or "")
-    if not record_id:
-        record_id = f"{int(datetime.now(timezone.utc).timestamp() * 1000)}"
-    return {
-        "id": record_id,
-        "name": str(meta.get("name") or (existing or {}).get("name") or "folha-de-estudo-life-group.pdf"),
-        "title": str(editable.get("titulo") or meta.get("title") or (existing or {}).get("title") or "Folha de Estudo Life Group"),
-        "status": "Concluído",
-        "type": "life_group",
-        "size": int(meta.get("size") or (existing or {}).get("size") or 0),
-        "createdAt": str((existing or {}).get("createdAt") or meta.get("createdAt") or now),
-        "updatedAt": now,
-        "data": editable,
-    }
-
-
-def public_saved_record(record):
-    return {
-        "id": record.get("id"),
-        "name": record.get("name"),
-        "title": record.get("title"),
-        "status": "Concluído",
-        "type": record.get("type", "life_group"),
-        "size": record.get("size", 0),
-        "createdAt": record.get("createdAt"),
-        "updatedAt": record.get("updatedAt"),
-        "data": record.get("data") or {},
-    }
-
-
-def upsert_saved_record(payload):
-    records = read_saved_records()
-    record_id = str(payload.get("id") or "")
-    existing_index = next((index for index, item in enumerate(records) if str(item.get("id")) == record_id and record_id), -1)
-    existing = records[existing_index] if existing_index >= 0 else None
-    normalized = dict(payload)
-    normalized.setdefault("updatedAt", datetime.now(timezone.utc).isoformat())
-    normalized.setdefault("createdAt", normalized["updatedAt"])
-    record = sanitize_saved_record(normalized, existing)
-    if existing_index >= 0:
-        records[existing_index] = record
-    else:
-        records.append(record)
-    write_saved_records(records)
-    return public_saved_record(record)
-
-
-def delete_saved_record(record_id):
-    records = read_saved_records()
-    next_records = [item for item in records if str(item.get("id")) != str(record_id)]
-    if len(next_records) == len(records):
-        return False
-    write_saved_records(next_records)
-    return True
 
 
 def life_group_schema():
@@ -930,6 +953,29 @@ def biblical_references(text):
         if ref not in refs:
             refs.append(ref)
     return refs
+
+
+def _comparable_text(value):
+    value = unicodedata.normalize("NFD", str(value or "")).lower()
+    value = "".join(char for char in value if unicodedata.category(char) != "Mn")
+    return re.sub(r"[^a-z0-9]+", " ", value).strip()
+
+
+def verses_to_check(data, source_text):
+    """Lista as referências cujo texto citado não aparece no documento original."""
+    fields = [data.get("resumo"), data.get("momentoVisao"), data.get("conclusao"), *(data.get("perguntas") or [])]
+    generated = "\n".join(str(item or "") for item in fields)
+    source = _comparable_text(source_text)
+    pattern = r"[\"“]([^\"“”]{15,})[\"”]\s*\(([^)]*?\d{1,3}:\d{1,3}[^)]*)\)"
+    pending = []
+    for match in re.finditer(pattern, generated):
+        quote = _comparable_text(match.group(1))
+        ref = compact_text(re.sub(r"\b(NAA|NVI|ARA|ARC|ACF|NVT)\b", "", match.group(2))).strip(" ,;")
+        if not quote or quote in source:
+            continue
+        if ref and ref not in pending:
+            pending.append(ref)
+    return pending
 
 
 def clean_scripture_candidate(value):
@@ -2195,13 +2241,57 @@ def build_word(data, output_path):
         docx.writestr("word/document.xml", docx_document_xml(data))
 
 
-class Handler(SimpleHTTPRequestHandler):
-    def translate_path(self, path):
-        parsed = urlparse(path)
-        if parsed.path == "/":
-            return str(STATIC_DIR / "index.html")
-        return str(STATIC_DIR / parsed.path.lstrip("/"))
+EXTRACT_SUFFIXES = {".pdf", ".docx", ".doc", ".rtf", ".odt"}
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+MAX_JSON_BYTES = 2 * 1024 * 1024
 
+
+def read_request_body(request_handler, limit):
+    length = int(request_handler.headers.get("Content-Length", "0") or 0)
+    if length <= 0:
+        raise ValueError("Requisição vazia.")
+    if length > limit:
+        raise ValueError(f"Arquivo muito grande. O limite é {limit // (1024 * 1024)} MB.")
+    return request_handler.rfile.read(length)
+
+
+def handle_extract(body, content_type):
+    filename, payload, fields = parse_multipart_file(body, content_type)
+    suffix = Path(filename).suffix.lower()
+    if suffix not in EXTRACT_SUFFIXES:
+        raise ValueError("Envie um arquivo PDF, DOCX, DOC, RTF ou ODT.")
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp:
+        temp.write(payload)
+        temp_path = Path(temp.name)
+    try:
+        text = extract_text_from_document(temp_path, filename)
+    finally:
+        temp_path.unlink(missing_ok=True)
+    tipo = (fields.get("tipo") or "life_group").strip().lower()
+    data = parse_tadel_text(text) if tipo == "tadel" else parse_pdf_text(text, filename)
+    data["tipo"] = "tadel" if tipo == "tadel" else "life_group"
+    data["versiculosConferir"] = verses_to_check(data, text)
+    return data
+
+
+def handle_export(body, kind):
+    data = json.loads(body.decode("utf-8"))
+    extension = "pdf" if kind == "pdf" else "docx"
+    with tempfile.NamedTemporaryFile(suffix=f".{extension}", delete=False) as temp:
+        output_path = Path(temp.name)
+    try:
+        if kind == "pdf":
+            build_pdf(data, output_path)
+            content_type = "application/pdf"
+        else:
+            build_word(data, output_path)
+            content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        return output_path.read_bytes(), content_type, payload_filename(data, extension)
+    finally:
+        output_path.unlink(missing_ok=True)
+
+
+class ApiMixin:
     def send_json(self, payload, status=HTTPStatus.OK):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -2210,110 +2300,41 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self):
-        parsed = urlparse(self.path)
-        if parsed.path == "/api/saved":
-            records = [public_saved_record(record) for record in read_saved_records()]
-            query = parse_qs(parsed.query)
-            record_id = (query.get("id") or [""])[0]
-            if record_id:
-                record = next((item for item in records if str(item.get("id")) == str(record_id)), None)
-                if not record:
-                    self.send_json({"erro": "Arquivo salvo não encontrado."}, HTTPStatus.NOT_FOUND)
-                    return
-                self.send_json(record)
-                return
-            self.send_json({"files": records})
-            return
-        return super().do_GET()
+    def send_file(self, content, content_type, filename):
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Disposition", content_disposition(filename))
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
 
-    def do_POST(self):
+    def handle_api_post(self):
+        path = urlparse(self.path).path.rstrip("/")
         try:
-            if self.path == "/api/extract":
-                length = int(self.headers.get("Content-Length", "0"))
-                filename, payload, fields = parse_multipart_file(
-                    self.rfile.read(length),
-                    self.headers.get("Content-Type", ""),
-                )
-                suffix = Path(filename).suffix.lower()
-                if suffix not in {".pdf", ".docx", ".doc", ".rtf", ".odt"}:
-                    raise ValueError("Envie um arquivo PDF, DOCX, DOC, RTF ou ODT.")
-                with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp:
-                    temp.write(payload)
-                    temp_path = Path(temp.name)
-                try:
-                    text = extract_text_from_document(temp_path, filename)
-                    tipo = (fields.get("tipo") or "life_group").strip().lower()
-                    payload = parse_tadel_text(text) if tipo == "tadel" else parse_pdf_text(text, filename)
-                    payload["tipo"] = "tadel" if tipo == "tadel" else "life_group"
-                    self.send_json(payload)
-                finally:
-                    temp_path.unlink(missing_ok=True)
-                return
-
-            if self.path == "/api/pdf":
-                length = int(self.headers.get("Content-Length", "0"))
-                data = json.loads(self.rfile.read(length).decode("utf-8"))
-                with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as temp:
-                    output_path = Path(temp.name)
-                try:
-                    build_pdf(data, output_path)
-                    pdf = output_path.read_bytes()
-                    filename = payload_filename(data, "pdf")
-                    self.send_response(HTTPStatus.OK)
-                    self.send_header("Content-Type", "application/pdf")
-                    self.send_header("Content-Disposition", content_disposition(filename))
-                    self.send_header("Content-Length", str(len(pdf)))
-                    self.end_headers()
-                    self.wfile.write(pdf)
-                finally:
-                    output_path.unlink(missing_ok=True)
-                return
-
-            if self.path == "/api/word":
-                length = int(self.headers.get("Content-Length", "0"))
-                data = json.loads(self.rfile.read(length).decode("utf-8"))
-                with tempfile.NamedTemporaryFile(suffix=".docx", delete=False) as temp:
-                    output_path = Path(temp.name)
-                try:
-                    build_word(data, output_path)
-                    docx = output_path.read_bytes()
-                    filename = payload_filename(data, "docx")
-                    self.send_response(HTTPStatus.OK)
-                    self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-                    self.send_header("Content-Disposition", content_disposition(filename))
-                    self.send_header("Content-Length", str(len(docx)))
-                    self.end_headers()
-                    self.wfile.write(docx)
-                finally:
-                    output_path.unlink(missing_ok=True)
-                return
-
-            if self.path == "/api/saved":
-                length = int(self.headers.get("Content-Length", "0"))
-                payload = json.loads(self.rfile.read(length).decode("utf-8"))
-                record = upsert_saved_record(payload)
-                self.send_json(record)
-                return
-
-            self.send_error(HTTPStatus.NOT_FOUND)
+            if path == "/api/extract":
+                body = read_request_body(self, MAX_UPLOAD_BYTES)
+                self.send_json(handle_extract(body, self.headers.get("Content-Type", "")))
+                return True
+            if path in {"/api/pdf", "/api/word"}:
+                body = read_request_body(self, MAX_JSON_BYTES)
+                self.send_file(*handle_export(body, "pdf" if path == "/api/pdf" else "word"))
+                return True
         except Exception as exc:
             self.send_json({"erro": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return True
+        return False
 
-    def do_DELETE(self):
-        parsed = urlparse(self.path)
-        if parsed.path != "/api/saved":
+
+class Handler(ApiMixin, SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        parsed = urlparse(path)
+        if parsed.path == "/":
+            return str(STATIC_DIR / "index.html")
+        return str(STATIC_DIR / parsed.path.lstrip("/"))
+
+    def do_POST(self):
+        if not self.handle_api_post():
             self.send_error(HTTPStatus.NOT_FOUND)
-            return
-        record_id = (parse_qs(parsed.query).get("id") or [""])[0]
-        if not record_id:
-            self.send_json({"erro": "Informe o arquivo que deseja excluir."}, HTTPStatus.BAD_REQUEST)
-            return
-        removed = delete_saved_record(record_id)
-        if not removed:
-            self.send_json({"erro": "Arquivo salvo não encontrado."}, HTTPStatus.NOT_FOUND)
-            return
-        self.send_json({"ok": True})
 
 
 def main():
