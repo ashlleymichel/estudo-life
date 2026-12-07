@@ -983,3 +983,45 @@ body.shellCollapsed .shellUser {
   border: 1px solid var(--ui-border);
   box-shadow: none;
 }
+
+/* Área de enviar arquivo: ícone e efeito ao passar o mouse */
+.uploadIcon {
+  display: grid;
+  place-items: center;
+  color: var(--ui-blue, #1f5aa6);
+  transition: transform 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.uploadIcon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.dropzone {
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+body.hasShell .dropzone:hover,
+body.hasShell .dropzone:focus-within,
+body.hasShell .dropzone.dragging {
+  background: #eaf3fd;
+  border-style: dashed;
+  border-color: var(--ui-bar, #4a8fd6);
+  box-shadow: 0 0 0 4px rgba(74, 143, 214, 0.12);
+}
+
+.dropzone:hover .uploadIcon,
+.dropzone:focus-within .uploadIcon,
+.dropzone.dragging .uploadIcon {
+  color: #ffffff;
+  background: var(--ui-blue, #1f5aa6);
+  border-color: var(--ui-blue, #1f5aa6);
+  box-shadow: 0 6px 14px rgba(31, 90, 166, 0.25);
+  transform: translateY(-2px);
+}
+
+.dropzone:hover > strong,
+.dropzone.dragging > strong {
+  color: var(--ui-blue, #1f5aa6);
+}
