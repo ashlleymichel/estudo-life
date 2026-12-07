@@ -89,7 +89,7 @@ function renderFiles(files) {
     recent.innerHTML = '<p class="emptyState compactEmpty">Nenhum PDF salvo ainda.</p>';
     return;
   }
-  recent.innerHTML = '<div class="dashboardTableHeader"><span>Documento</span><span>Editado por</span><span>Data</span><span>Status</span></div>';
+  recent.innerHTML = '<div class="dashboardTableHeader"><span>Documento</span><span>Criado por</span><span>Data</span><span>Status</span></div>';
   items.forEach((file) => {
     const row = document.createElement("a");
     row.className = "dashboardRow";
@@ -125,98 +125,6 @@ function renderFiles(files) {
   });
 }
 
-const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
-
-function niceMax(value) {
-  if (value <= 4) return 4;
-  const step = Math.pow(10, Math.floor(Math.log10(value)));
-  const candidates = [1, 2, 2.5, 4, 5, 10].map((m) => m * step);
-  return candidates.find((c) => c >= value) || value;
-}
-
-function renderBarChart(container, items) {
-  if (!container) return;
-  if (!items.length || items.every((item) => !item.value)) {
-    container.innerHTML = '<p class="emptyState compactEmpty">Ainda não há dados suficientes.</p>';
-    return;
-  }
-  const max = niceMax(Math.max(...items.map((item) => item.value)));
-  const ticks = [4, 3, 2, 1, 0].map((i) => Math.round((max / 4) * i * 10) / 10);
-  container.innerHTML = "";
-  const axis = document.createElement("div");
-  axis.className = "barAxis";
-  ticks.forEach((tick) => {
-    const label = document.createElement("span");
-    label.textContent = tick.toLocaleString("pt-BR");
-    axis.append(label);
-  });
-  const plot = document.createElement("div");
-  plot.className = "barPlot";
-  items.forEach((item) => {
-    const col = document.createElement("div");
-    col.className = "barCol";
-    const bar = document.createElement("div");
-    bar.className = `bar${item.highlight ? " highlight" : ""}`;
-    bar.style.height = `${(item.value / max) * 100}%`;
-    const value = document.createElement("span");
-    value.className = "barValue";
-    value.textContent = item.value.toLocaleString("pt-BR");
-    bar.append(value);
-    const label = document.createElement("span");
-    label.className = "barLabel";
-    label.textContent = item.label;
-    label.title = item.title || item.label;
-    col.append(bar, label);
-    plot.append(col);
-  });
-  container.append(axis, plot);
-}
-
-function renderStats(files) {
-  const now = new Date();
-  const sameMonth = (value, ref) => {
-    const date = new Date(value);
-    return date.getMonth() === ref.getMonth() && date.getFullYear() === ref.getFullYear();
-  };
-  const setText = (id, value) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = value;
-  };
-  setText("statTotal", files.length);
-  setText("statLife", files.filter((file) => (file.type || file.data?.tipo) !== "tadel").length);
-  setText("statTadel", files.filter((file) => (file.type || file.data?.tipo) === "tadel").length);
-  const thisMonth = files.filter((file) => sameMonth(file.updatedAt || file.createdAt, now)).length;
-  const prevRef = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const prevMonth = files.filter((file) => sameMonth(file.updatedAt || file.createdAt, prevRef)).length;
-  setText("statMonth", thisMonth);
-  const note = document.getElementById("statMonthNote");
-  if (note && prevMonth) {
-    const diff = Math.round(((thisMonth - prevMonth) / prevMonth) * 100);
-    note.innerHTML = `<b class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "+" : ""}${diff}%</b> em relação ao mês anterior`;
-  }
-
-  const months = [3, 2, 1, 0].map((back) => new Date(now.getFullYear(), now.getMonth() - back, 1));
-  renderBarChart(
-    document.getElementById("monthChart"),
-    months.map((ref, index) => ({
-      label: MONTHS[ref.getMonth()],
-      value: files.filter((file) => sameMonth(file.createdAt, ref)).length,
-      highlight: index === months.length - 1,
-    })),
-  );
-
-  const byEditor = new Map();
-  files.forEach((file) => {
-    const name = authorName(file);
-    byEditor.set(name, (byEditor.get(name) || 0) + 1);
-  });
-  const top = [...byEditor.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
-  renderBarChart(
-    document.getElementById("editorChart"),
-    top.map(([name, value]) => ({ label: firstName(name) || name, title: name, value })),
-  );
-}
-
 async function initDashboard() {
   const user = await requireSession();
   if (!user) {
@@ -229,7 +137,6 @@ async function initDashboard() {
   await hydrateDashboardProfile();
   loadFiles()
     .then((files) => {
-      renderStats(files);
       renderFiles(files);
     })
     .catch(() => {
