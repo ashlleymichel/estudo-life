@@ -3492,3 +3492,11 @@ body.reviewBuilding .reviewLayout {
     width: calc(100% + 32px);
   }
 }
+
+/* Perguntas: a caixa cresce para mostrar o texto inteiro */
+.questionRow textarea {
+  min-height: 48px;
+  overflow: hidden;
+  resize: none;
+  line-height: 1.45;
+}

@@ -168,6 +168,20 @@ function fillForm(data) {
   renderPreview();
 }
 
+function autoSizeQuestion(textarea) {
+  if (!textarea || !textarea.isConnected || textarea.offsetParent === null) {
+    return;
+  }
+  textarea.style.height = "auto";
+  textarea.style.height = `${textarea.scrollHeight + 2}px`;
+}
+
+function autoSizeAllQuestions() {
+  document.querySelectorAll(".questionRow textarea").forEach(autoSizeQuestion);
+}
+
+window.addEventListener("resize", autoSizeAllQuestions);
+
 function renderQuestions() {
   const container = $("questions");
   container.innerHTML = "";
@@ -180,9 +194,11 @@ function renderQuestions() {
     number.textContent = index + 1;
 
     const input = document.createElement("textarea");
-    input.rows = 2;
+    input.rows = 1;
     input.value = question;
+    input.className = "questionInput";
     input.addEventListener("input", () => {
+      autoSizeQuestion(input);
       state.perguntas[index] = input.value;
       renderPreview();
     });
@@ -201,6 +217,7 @@ function renderQuestions() {
     row.append(number, input, remove);
     container.append(row);
   });
+  window.requestAnimationFrame(autoSizeAllQuestions);
 }
 
 function escapeHtml(value) {
@@ -329,6 +346,9 @@ function setView(view) {
   $("editViewBtn").classList.toggle("active", view === "edit");
   document.body.classList.toggle("editingReview", view === "edit");
   document.body.classList.toggle("previewingReview", view === "preview" && document.body.classList.contains("reviewOpen"));
+  if (view === "edit") {
+    window.requestAnimationFrame(autoSizeAllQuestions);
+  }
 }
 
 function showReviewLoading() {
