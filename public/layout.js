@@ -30,7 +30,6 @@
     { key: "home", href: "/dashboard.html", label: "Início" },
     { key: "create", href: "/", label: "Criar folha" },
     { key: "saved", href: "/salvos.html", label: "Arquivos salvos", badge: true },
-    { key: "profile", href: "/perfil.html", label: "Perfil" },
   ];
 
   const nav = links
