@@ -166,6 +166,7 @@ function fillForm(data) {
   state.textoExtraido = data.textoExtraido || "";
   renderQuestions();
   renderPreview();
+  window.requestAnimationFrame(autoSizeAllQuestions);
 }
 
 function autoSizeQuestion(textarea) {
@@ -176,9 +177,17 @@ function autoSizeQuestion(textarea) {
   textarea.style.height = `${textarea.scrollHeight + 2}px`;
 }
 
+const AUTO_SIZE_SELECTOR = ".formEditor textarea, .editEditor textarea, .questionRow textarea";
+
 function autoSizeAllQuestions() {
-  document.querySelectorAll(".questionRow textarea").forEach(autoSizeQuestion);
+  document.querySelectorAll(AUTO_SIZE_SELECTOR).forEach(autoSizeQuestion);
 }
+
+document.addEventListener("input", (event) => {
+  if (event.target instanceof HTMLTextAreaElement && event.target.matches(AUTO_SIZE_SELECTOR)) {
+    autoSizeQuestion(event.target);
+  }
+});
 
 window.addEventListener("resize", autoSizeAllQuestions);
 
