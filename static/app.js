@@ -190,6 +190,8 @@ document.addEventListener("input", (event) => {
 });
 
 window.addEventListener("resize", autoSizeAllQuestions);
+window.addEventListener("load", autoSizeAllQuestions);
+document.fonts?.ready?.then(autoSizeAllQuestions);
 
 function renderQuestions() {
   const container = $("questions");

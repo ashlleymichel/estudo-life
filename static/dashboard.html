@@ -6,6 +6,7 @@
     <title>Dashboard | Folha de Estudo</title>
     <meta name="description" content="Painel inicial da Folha de Estudo." />
     <link rel="stylesheet" href="/styles.css?v=84" />
+    <link rel="stylesheet" href="/theme.css?v=2" />
   </head>
   <body>
     <main class="appFrame dashboardPage">
@@ -18,17 +19,61 @@
 
       <section class="dashboardHero">
         <div>
-          <p id="todayLabel" class="dashboardDate"></p>
           <h1 id="greeting">Olá.</h1>
+          <p class="dashboardSubtitle"><span id="todayLabel" class="dashboardDate"></span> Aqui está o resumo das folhas de estudo da PAZ Church Barueri.</p>
         </div>
-        <a class="createButton dashboardCta" href="/">+ Criar PDF</a>
+        <a class="createButton dashboardCta" href="/">+ Criar folha</a>
+      </section>
+
+      <section class="statGrid" aria-label="Resumo">
+        <article class="statCard">
+          <header><span class="statIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg></span><span>Folhas salvas</span></header>
+          <div><strong id="statTotal">–</strong><small>No total</small></div>
+        </article>
+        <article class="statCard">
+          <header><span class="statIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c1-3.2 3.4-5 6-5s5 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14c2.3 0 4.2 1.5 5 4"/></svg></span><span>Life Group</span></header>
+          <div><strong id="statLife">–</strong><small>Folhas de estudo</small></div>
+        </article>
+        <article class="statCard">
+          <header><span class="statIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h10l4 4v12H5z"/><path d="M9 12h6M9 16h6M9 8h3"/></svg></span><span>Resumos TADEL</span></header>
+          <div><strong id="statTadel">–</strong><small>Resumos salvos</small></div>
+        </article>
+        <article class="statCard">
+          <header><span class="statIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><span>Neste mês</span></header>
+          <div><strong id="statMonth">–</strong><small id="statMonthNote">Folhas criadas ou editadas</small></div>
+        </article>
+      </section>
+
+      <section class="chartGrid">
+        <article class="dashboardCard chartCard">
+          <header>
+            <div>
+              <h2>Folhas nos últimos 4 meses</h2>
+              <p>Folhas criadas por mês, de Life Group e TADEL.</p>
+            </div>
+            <a class="cardLink" href="/salvos.html">Ver arquivos</a>
+          </header>
+          <div id="monthChart" class="barChart" aria-label="Folhas criadas por mês"></div>
+        </article>
+        <article class="dashboardCard chartCard">
+          <header>
+            <div>
+              <h2>Quem mais editou</h2>
+              <p>Pessoas que salvaram folhas por último, no total.</p>
+            </div>
+          </header>
+          <div id="editorChart" class="barChart" aria-label="Folhas por pessoa"></div>
+        </article>
       </section>
 
       <section class="dashboardGrid">
         <article class="dashboardCard dashboardTableCard">
           <header>
-            <h2>PDFs recentes</h2>
-            <a href="/salvos.html">Ver todos</a>
+            <div>
+              <h2>Folhas mais recentes</h2>
+              <p>As últimas folhas salvas ou editadas, da mais nova para a mais antiga.</p>
+            </div>
+            <a class="cardLink" href="/salvos.html">Ver todos</a>
           </header>
           <div id="dashboardRecent" class="dashboardRecent">
             <div class="savedSkeleton" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -39,6 +84,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
     <script src="/supabase-client.js?v=7"></script>
-    <script src="/dashboard.js?v=8"></script>
+    <script src="/layout.js?v=1"></script>
+    <script src="/dashboard.js?v=9"></script>
   </body>
 </html>
