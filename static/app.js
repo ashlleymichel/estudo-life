@@ -486,7 +486,7 @@ async function savePdfOnline(blob, data) {
       pdfBlob: blob,
     });
   } catch (error) {
-    if (/entre na sua conta/i.test(error.message || "")) {
+    if (/entre na sua conta|sem permissão/i.test(error.message || "")) {
       throw error;
     }
     console.error("Falha ao salvar no Supabase.", error);
@@ -513,7 +513,7 @@ async function getRecentSavedFiles() {
     throw new Error("Supabase indisponível.");
   }
   const files = (await window.folhaSupabase.listStudyFiles()) || [];
-  return files.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5);
+  return files.sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt)).slice(0, 5);
 }
 
 function openRecentFile(file) {
@@ -563,7 +563,7 @@ async function renderRecentFiles() {
       title.textContent = file.title || "Folha salva";
 
       const meta = document.createElement("span");
-      meta.textContent = formatRecentDate(file.createdAt);
+      meta.textContent = formatRecentDate(file.updatedAt || file.createdAt);
 
       text.append(title, meta);
       button.append(icon, text);
@@ -586,12 +586,12 @@ function loadSavedDraftForEditing() {
     if (!saved || !saved.data) {
       return false;
     }
-    state.editingSavedId = "";
+    state.editingSavedId = saved.id || "";
     fillForm(saved.data);
     showReview();
     markReviewReady();
     setView(saved.mode === "edit" ? "edit" : "preview");
-    setStatus("Arquivo salvo aberto como cópia. Ao salvar, um novo arquivo será criado.", "ok");
+    setStatus("Arquivo aberto. Ao salvar, as alterações ficam neste mesmo arquivo.", "ok");
     return true;
   } catch (error) {
     setStatus("Não foi possível abrir o arquivo salvo para edição.", "error");
@@ -701,6 +701,7 @@ $("uploadForm").addEventListener("submit", async (event) => {
     if (!response.ok) {
       throw new Error(data.erro || "Não foi possível extrair o arquivo.");
     }
+    state.editingSavedId = "";
     fillForm(data);
     showVerseCheck(data.versiculosConferir);
     markReviewReady();

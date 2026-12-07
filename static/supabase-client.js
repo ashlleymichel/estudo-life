@@ -65,12 +65,13 @@ const folhaSupabase = (() => {
       type: row.type || "life_group",
       size: row.size || 0,
       createdAt: row.created_at,
-      updatedAt: row.updated_at,
+      updatedAt: row.updated_at || row.created_at,
       data: row.data || {},
       pdfUrl: row.pdf_url || publicUrl(PDF_BUCKET, row.pdf_path),
       pdfPath: row.pdf_path || "",
-      author: row.created_by_name || "PAZ Church",
-      avatarUrl: row.created_by_avatar_url || "",
+      author: row.updated_by_name || row.created_by_name || "PAZ Church",
+      avatarUrl: (row.updated_by_name ? row.updated_by_avatar_url : row.created_by_avatar_url) || "",
+      createdBy: row.created_by_name || "PAZ Church",
       online: true,
       supabase: true,
     };
@@ -152,6 +153,11 @@ const folhaSupabase = (() => {
       })
       .eq("user_id", user.id)
       .catch(() => null);
+    await client
+      .from("saved_files")
+      .update({ updated_by_name: data.name, updated_by_avatar_url: data.avatar_url || "" })
+      .eq("updated_by", user.id)
+      .catch(() => null);
     return data;
   }
 
@@ -224,6 +230,20 @@ const folhaSupabase = (() => {
     return { path, url: publicUrl(PDF_BUCKET, path) };
   }
 
+  const EDITOR_COLUMNS = ["updated_by", "updated_by_name", "updated_by_avatar_url"];
+
+  function withoutEditorColumns(payload) {
+    const copy = { ...payload };
+    EDITOR_COLUMNS.forEach((column) => delete copy[column]);
+    return copy;
+  }
+
+  function missingEditorColumns(error) {
+    return /updated_by/i.test(error?.message || "");
+  }
+
+  // Salva sempre no mesmo registro: se o arquivo já existe (id), ele é sobrescrito,
+  // e quem salvou por último aparece como "Editado por".
   async function saveStudyFile({ id, name, title, size, data, pdfBlob }) {
     if (!client) {
       return null;
@@ -233,19 +253,28 @@ const folhaSupabase = (() => {
       throw new Error("Entre na sua conta para salvar online.");
     }
     const profile = await getProfile(user.id).catch(() => null);
-    const fileId = isUuid(id) ? id : crypto.randomUUID();
+    const editorName = profile?.name || user.user_metadata?.name || user.email?.split("@")[0] || "PAZ Church";
+    const editorAvatar = profile?.avatar_url || "";
+    const existingId = isUuid(id) ? id : "";
+
+    let previous = null;
+    if (existingId) {
+      const { data: row } = await client.from("saved_files").select("id,pdf_path").eq("id", existingId).maybeSingle();
+      previous = row || null;
+    }
+
+    const fileId = previous ? existingId : isUuid(id) ? id : crypto.randomUUID();
     const uploaded = pdfBlob ? await uploadPdf({ id: fileId, title, blob: pdfBlob }) : {};
     const payload = {
-      id: fileId,
-      user_id: user.id,
       name: name || "folha-de-estudo-life-group.pdf",
       title: title || "Arquivo sem título",
       type: data?.tipo || "life_group",
       status: "Concluído",
       size: size || pdfBlob?.size || 0,
       data,
-      created_by_name: profile?.name || user.user_metadata?.name || user.email?.split("@")[0] || "PAZ Church",
-      created_by_avatar_url: profile?.avatar_url || "",
+      updated_by: user.id,
+      updated_by_name: editorName,
+      updated_by_avatar_url: editorAvatar,
       updated_at: new Date().toISOString(),
     };
     if (uploaded.path) {
@@ -253,9 +282,33 @@ const folhaSupabase = (() => {
       payload.pdf_url = uploaded.url;
     }
 
-    const { data: record, error } = await client.from("saved_files").upsert(payload).select("*").single();
+    const run = (body) =>
+      previous
+        ? client.from("saved_files").update(body).eq("id", fileId).select("*").maybeSingle()
+        : client
+            .from("saved_files")
+            .insert({
+              ...body,
+              id: fileId,
+              user_id: user.id,
+              created_by_name: editorName,
+              created_by_avatar_url: editorAvatar,
+            })
+            .select("*")
+            .single();
+
+    let { data: record, error } = await run(payload);
+    if (error && missingEditorColumns(error)) {
+      ({ data: record, error } = await run(withoutEditorColumns(payload)));
+    }
     if (error) {
       throw error;
+    }
+    if (!record) {
+      throw new Error("Sem permissão para atualizar este arquivo.");
+    }
+    if (previous?.pdf_path && uploaded.path && previous.pdf_path !== uploaded.path) {
+      await client.storage.from(PDF_BUCKET).remove([previous.pdf_path]).catch(() => {});
     }
     return mapSavedFile(record);
   }

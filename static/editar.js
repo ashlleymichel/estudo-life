@@ -224,7 +224,7 @@ async function savePdfOnline(blob, data) {
       pdfBlob: blob,
     });
   } catch (error) {
-    if (/entre na sua conta/i.test(error.message || "")) {
+    if (/entre na sua conta|sem permissão/i.test(error.message || "")) {
       throw error;
     }
     console.error("Falha ao salvar no Supabase.", error);
@@ -249,11 +249,11 @@ function loadSavedDraftForEditing() {
       setStatus("Este arquivo não possui dados editáveis. Gere e salve novamente para editar online.", "error");
       return false;
     }
-    state.editingSavedId = "";
+    state.editingSavedId = saved.id || "";
     state.savedName = saved.name || "";
     fillForm(saved.data);
     updateHeading(saved);
-    setStatus("Arquivo aberto como cópia. Ao salvar, um novo arquivo será criado.", "ok");
+    setStatus("Arquivo aberto. Ao salvar, as alterações ficam neste mesmo arquivo.", "ok");
     return true;
   } catch (error) {
     setStatus("Não foi possível abrir o arquivo salvo para edição.", "error");
