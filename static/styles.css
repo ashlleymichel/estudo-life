@@ -1392,7 +1392,6 @@ button.loading {
   margin: 0 0 8px;
   color: var(--gray);
   font-size: 14px;
-  text-transform: capitalize;
 }
 
 .dashboardHero h1 {
@@ -3241,5 +3240,255 @@ body.dark .editEditor textarea {
 
   .authHeading h1 {
     font-size: 22px;
+  }
+}
+
+/* Aviso de versículos para conferir */
+.verseCheck {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 16px;
+  align-items: center;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid #f0c36d;
+  border-radius: 12px;
+  background: #fff8e8;
+  color: #5c4310;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.verseCheck.hidden { display: none; }
+.verseCheck strong { grid-column: 1; font-size: 14px; }
+.verseCheck p { grid-column: 1; margin: 0; }
+.verseCheck #verseCheckList { font-weight: 600; }
+.verseCheck button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  border: 1px solid #e0b154;
+  border-radius: 999px;
+  background: #fff;
+  color: #5c4310;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+@media (max-width: 700px) {
+  .verseCheck { grid-template-columns: 1fr; }
+  .verseCheck button { grid-column: 1; grid-row: auto; justify-self: start; }
+}
+
+/* Depois que a folha é gerada, a revisão ocupa a tela sozinha (sem PDF Recentes/estrutura) */
+body.previewingReview:not(.reviewBuilding) .reviewSideCol,
+body.editingReview:not(.reviewBuilding) .reviewSideCol {
+  display: none !important;
+}
+
+body.previewingReview:not(.reviewBuilding) .reviewLayout,
+body.editingReview:not(.reviewBuilding) .reviewLayout {
+  grid-template-columns: minmax(0, 848px);
+}
+
+/* Revisão centralizada no desktop depois de gerar */
+body.previewingReview:not(.reviewBuilding) .reviewLayout,
+body.editingReview:not(.reviewBuilding) .reviewLayout {
+  justify-content: center;
+}
+
+@media (min-width: 701px) {
+  body.previewingReview:not(.reviewBuilding) .workspaceHeader,
+  body.editingReview:not(.reviewBuilding) .workspaceHeader {
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+/* ===== Mobile ===== */
+.skeletonLine {
+  max-width: 100%;
+}
+
+@media (max-width: 700px) {
+  /* iOS não dá zoom ao tocar em campos com 16px ou mais */
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  /* Tela inicial: a lista da estrutura fica só no desktop */
+  .uploadStage .sideCol > .structCard {
+    display: none;
+  }
+
+  /* Barra da revisão compacta e fixa no topo */
+  body.reviewBuilding .workspaceHeader,
+  body.previewingReview .workspaceHeader,
+  body.editingReview .workspaceHeader {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: calc(100% + 32px);
+    margin: 0 -16px;
+    padding: 10px 16px;
+    background: rgba(255, 255, 255, 0.96);
+    border-bottom: 1px solid var(--line);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+
+  .workspaceHeader .stepTabs,
+  .workspaceHeader .formatGroup,
+  .workspaceHeader .toolbarSpacer {
+    display: none !important;
+  }
+
+  .workspaceHeader .viewSwitch {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .workspaceHeader .viewBtn {
+    min-height: 38px;
+    font-size: 14px;
+  }
+
+  .workspaceHeader #saveOnlineBtn,
+  .workspaceHeader .downloadMenu,
+  .workspaceHeader .downloadMenu > .download {
+    width: 100%;
+    min-height: 42px;
+    font-size: 14px;
+  }
+
+  .workspaceHeader .downloadOptions {
+    left: 0;
+    right: 0;
+    min-width: 0;
+  }
+
+  .workspaceHeader .downloadOptions button {
+    min-height: 42px;
+    font-size: 14px;
+  }
+
+  body.previewingReview:not(.editingReview) .reviewMain {
+    padding: 6px;
+    background: transparent;
+    border: 0;
+  }
+
+  body.reviewBuilding .reviewMain {
+    overflow: hidden;
+  }
+
+  .verseCheck {
+    margin-bottom: 12px;
+    padding: 12px 14px;
+  }
+
+  /* Arquivos salvos: ações sempre visíveis no celular */
+  .savedTableRow {
+    grid-template-areas:
+      "doc doc"
+      "creator date"
+      "status status"
+      "actions actions";
+  }
+
+  .savedTableRow .savedInlineActions {
+    grid-area: actions;
+    display: flex;
+    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 6px;
+    opacity: 1;
+    pointer-events: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .savedTableRow .savedInlineActions .secondaryAction,
+  .savedTableRow .savedInlineActions .download,
+  .savedTableRow .savedInlineActions .deleteSaved {
+    min-height: 36px;
+    padding: 0 11px;
+    border-radius: 10px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .savedTableRow .savedInlineActions .downloadOptions {
+    left: 0;
+    right: auto;
+  }
+
+  .savedTableRow .savedInlineActions .deleteSaved {
+    margin-left: auto;
+    color: var(--danger);
+    background: transparent;
+    border: 1px solid currentColor;
+  }
+}
+
+/* Revisão fluida: a folha encolhe em telas menores e nunca passa por cima da coluna lateral */
+body.reviewBuilding .reviewMain,
+body.previewingReview .reviewMain,
+body.editingReview .reviewMain {
+  width: 100%;
+  max-width: 848px;
+  min-width: 0;
+}
+
+body.reviewBuilding .workspaceHeader,
+body.previewingReview .workspaceHeader,
+body.editingReview .workspaceHeader {
+  width: 100%;
+  max-width: 848px;
+}
+
+body.reviewBuilding .reviewLayout {
+  grid-template-columns: minmax(0, 848px) 280px;
+}
+
+.reviewSideCol {
+  min-width: 0;
+}
+
+@media (max-width: 1100px) {
+  body.reviewBuilding .reviewLayout,
+  body.previewingReview .reviewLayout,
+  body.editingReview .reviewLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.reviewBuilding .reviewSideCol,
+  body.previewingReview .reviewSideCol,
+  body.editingReview .reviewSideCol {
+    display: none !important;
+  }
+
+  body.reviewBuilding .reviewMain,
+  body.previewingReview .reviewMain,
+  body.editingReview .reviewMain,
+  body.reviewBuilding .workspaceHeader,
+  body.previewingReview .workspaceHeader,
+  body.editingReview .workspaceHeader {
+    max-width: none;
+  }
+}
+
+@media (max-width: 700px) {
+  body.reviewBuilding .workspaceHeader,
+  body.previewingReview .workspaceHeader,
+  body.editingReview .workspaceHeader {
+    width: calc(100% + 32px);
   }
 }

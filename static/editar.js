@@ -17,9 +17,6 @@ const state = {
   busy: false,
 };
 
-const DB_NAME = "folha-estudo-arquivos";
-const DB_VERSION = 1;
-const STORE_NAME = "arquivos";
 
 const $ = (id) => document.getElementById(id);
 
@@ -45,15 +42,6 @@ function fileBaseName(value, fallback) {
 function getFileName(data = null, extension = "pdf") {
   const title = data?.titulo || $("titulo")?.value || "";
   return `${fileBaseName(title, "Folha de Estudo Life Group")}.${extension}`;
-}
-
-async function fetchJson(url, options = {}) {
-  const response = await fetch(url, options);
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(payload.erro || "Não foi possível concluir a ação.");
-  }
-  return payload;
 }
 
 function setBusy(isBusy, action = "") {
@@ -204,85 +192,30 @@ function downloadBlob(blob, filename) {
   URL.revokeObjectURL(url);
 }
 
-function openSavedDb() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: "id" });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
 async function savePdfOnline(blob, data) {
-  if (window.folhaSupabase?.isReady()) {
-    try {
-      const record = await window.folhaSupabase.saveStudyFile({
-        id: state.editingSavedId || "",
-        name: getFileName(data),
-        title: data.titulo || "Arquivo sem título",
-        size: blob.size,
-        data,
-        pdfBlob: blob,
-      });
-      if (record) {
-        state.editingSavedId = record.id || state.editingSavedId;
-        state.savedName = record.name || state.savedName;
-        return record;
-      }
-    } catch (error) {
-      if (/entre na sua conta/i.test(error.message || "")) {
-        throw error;
-      }
-      console.warn("Supabase indisponível, usando salvamento antigo.", error);
-    }
+  if (!window.folhaSupabase?.isReady()) {
+    throw new Error("Não foi possível conectar ao servidor de arquivos. Verifique sua internet e tente de novo. Você ainda pode baixar o PDF.");
   }
-
-  const payload = {
-    id: state.editingSavedId || "",
-    name: getFileName(data),
-    title: data.titulo || "Arquivo sem título",
-    size: blob.size,
-    data,
-  };
+  let record;
   try {
-    const record = await fetchJson("/api/saved", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+    record = await window.folhaSupabase.saveStudyFile({
+      id: state.editingSavedId || "",
+      name: getFileName(data),
+      title: data.titulo || "Arquivo sem título",
+      size: blob.size,
+      data,
+      pdfBlob: blob,
     });
-    state.editingSavedId = record.id || state.editingSavedId;
-    state.savedName = record.name || state.savedName;
-    return record;
   } catch (error) {
-    console.warn("Salvamento online indisponível, usando navegador.", error);
+    if (/entre na sua conta/i.test(error.message || "")) {
+      throw error;
+    }
+    console.error("Falha ao salvar no Supabase.", error);
+    throw new Error("Não foi possível salvar online. Tente de novo em instantes ou baixe o PDF para não perder o conteúdo.");
   }
-
-  const db = await openSavedDb();
-  const file = {
-    id: state.editingSavedId || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-    name: getFileName(data),
-    title: data.titulo || "Arquivo sem título",
-    type: data.tipo,
-    size: blob.size,
-    createdAt: new Date().toISOString(),
-    data,
-    blob,
-  };
-
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).put(file);
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
-  state.editingSavedId = file.id;
-  return file;
+  state.editingSavedId = record?.id || state.editingSavedId;
+  state.savedName = record?.name || state.savedName;
+  return record;
 }
 
 function loadSavedDraftForEditing() {

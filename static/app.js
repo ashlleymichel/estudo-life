@@ -18,9 +18,6 @@ const state = {
   readyToSubmit: false,
 };
 
-const DB_NAME = "folha-estudo-arquivos";
-const DB_VERSION = 1;
-const STORE_NAME = "arquivos";
 const LIFE_STRUCTURE = [
   "Título da ministração ou da série",
   "Linha do culto",
@@ -109,15 +106,6 @@ function updateStructureCards() {
     });
     spans.slice(labels.length).forEach((span) => span.classList.add("hidden"));
   });
-}
-
-async function fetchJson(url, options = {}) {
-  const response = await fetch(url, options);
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(payload.erro || "Não foi possível concluir a ação.");
-  }
-  return payload;
 }
 
 function setBusy(isBusy, action = "") {
@@ -463,84 +451,29 @@ function downloadBlob(blob, filename) {
   URL.revokeObjectURL(url);
 }
 
-function openSavedDb() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: "id" });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
 async function savePdfOnline(blob, data) {
-  if (window.folhaSupabase?.isReady()) {
-    try {
-      const record = await window.folhaSupabase.saveStudyFile({
-        id: state.editingSavedId || "",
-        name: getFileName(data),
-        title: data.titulo || "Arquivo sem título",
-        size: blob.size,
-        data,
-        pdfBlob: blob,
-      });
-      if (record) {
-        state.editingSavedId = record.id || state.editingSavedId;
-        return record;
-      }
-    } catch (error) {
-      if (/entre na sua conta/i.test(error.message || "")) {
-        throw error;
-      }
-      console.warn("Supabase indisponível, usando salvamento antigo.", error);
-    }
+  if (!window.folhaSupabase?.isReady()) {
+    throw new Error("Não foi possível conectar ao servidor de arquivos. Verifique sua internet e tente de novo. Você ainda pode baixar o PDF.");
   }
-
-  const payload = {
-    id: state.editingSavedId || "",
-    name: getFileName(data),
-    title: data.titulo || "Arquivo sem título",
-    size: blob.size,
-    data,
-  };
+  let record;
   try {
-    const record = await fetchJson("/api/saved", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+    record = await window.folhaSupabase.saveStudyFile({
+      id: state.editingSavedId || "",
+      name: getFileName(data),
+      title: data.titulo || "Arquivo sem título",
+      size: blob.size,
+      data,
+      pdfBlob: blob,
     });
-    state.editingSavedId = record.id || state.editingSavedId;
-    return record;
   } catch (error) {
-    console.warn("Salvamento online indisponível, usando navegador.", error);
+    if (/entre na sua conta/i.test(error.message || "")) {
+      throw error;
+    }
+    console.error("Falha ao salvar no Supabase.", error);
+    throw new Error("Não foi possível salvar online. Tente de novo em instantes ou baixe o PDF para não perder o conteúdo.");
   }
-
-  const db = await openSavedDb();
-  const id = state.editingSavedId || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const file = {
-    id,
-    name: getFileName(data),
-    title: data.titulo || "Arquivo sem título",
-    type: data.tipo,
-    size: blob.size,
-    createdAt: new Date().toISOString(),
-    data,
-    blob,
-  };
-
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).put(file);
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
-  state.editingSavedId = id;
-  return file;
+  state.editingSavedId = record?.id || state.editingSavedId;
+  return record;
 }
 
 function formatRecentDate(value) {
@@ -556,39 +489,11 @@ function formatRecentDate(value) {
 }
 
 async function getRecentSavedFiles() {
-  if (window.folhaSupabase?.isReady()) {
-    try {
-      const files = await window.folhaSupabase.listStudyFiles();
-      if (files) {
-        return files
-          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-          .slice(0, 5);
-      }
-    } catch (error) {
-      console.warn("Lista do Supabase indisponível, usando salvamento antigo.", error);
-    }
+  if (!window.folhaSupabase?.isReady()) {
+    throw new Error("Supabase indisponível.");
   }
-
-  try {
-    const payload = await fetchJson("/api/saved");
-    return (payload.files || [])
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-      .slice(0, 5);
-  } catch (error) {
-    console.warn("Lista online indisponível, usando navegador.", error);
-  }
-
-  const db = await openSavedDb();
-  const files = await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readonly");
-    const request = tx.objectStore(STORE_NAME).getAll();
-    request.onsuccess = () => resolve(request.result || []);
-    request.onerror = () => reject(request.error);
-  });
-  db.close();
-  return files
-    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-    .slice(0, 5);
+  const files = (await window.folhaSupabase.listStudyFiles()) || [];
+  return files.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5);
 }
 
 function openRecentFile(file) {
@@ -673,6 +578,18 @@ function loadSavedDraftForEditing() {
     return false;
   }
 }
+
+function showVerseCheck(refs = []) {
+  const box = $("verseCheck");
+  if (!box) {
+    return;
+  }
+  const list = Array.isArray(refs) ? refs.filter(Boolean) : [];
+  $("verseCheckList").textContent = list.join(" · ");
+  box.classList.toggle("hidden", list.length === 0);
+}
+
+$("verseCheckClose")?.addEventListener("click", () => showVerseCheck([]));
 
 function setMode(tipo = "life_group") {
   if (state.busy) {
@@ -765,6 +682,7 @@ $("uploadForm").addEventListener("submit", async (event) => {
       throw new Error(data.erro || "Não foi possível extrair o arquivo.");
     }
     fillForm(data);
+    showVerseCheck(data.versiculosConferir);
     markReviewReady();
     setView("preview");
     setStatus("Conteúdo extraído. Revise e ajuste o que precisar antes de baixar.", "ok");

@@ -18,6 +18,7 @@ const closeShareBtn = document.getElementById("closeShareBtn");
 
 let savedFiles = [];
 let pendingDeleteFile = null;
+let currentUserId = "";
 let activeShareFile = null;
 const mobileQuery = window.matchMedia("(max-width: 700px)");
 
@@ -35,66 +36,60 @@ function openSavedDb() {
   });
 }
 
-async function fetchJson(url, options = {}) {
-  const response = await fetch(url, options);
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(payload.erro || "Não foi possível concluir a ação.");
-  }
-  return payload;
-}
-
 async function getLocalSavedFiles() {
-  const db = await openSavedDb();
-  const files = await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readonly");
-    const request = tx.objectStore(STORE_NAME).getAll();
-    request.onsuccess = () => resolve(request.result || []);
-    request.onerror = () => reject(request.error);
-  });
-  db.close();
-  return files;
+  if (!window.indexedDB) {
+    return [];
+  }
+  try {
+    const db = await openSavedDb();
+    const files = await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const request = tx.objectStore(STORE_NAME).getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return files.map((file) => ({ ...file, online: false, local: true }));
+  } catch (error) {
+    return [];
+  }
 }
 
+// Fonte oficial: Supabase. Arquivos antigos que ficaram presos no navegador
+// (salvamento antigo) continuam aparecendo, marcados como "Só neste navegador".
 async function getSavedFiles() {
-  if (window.folhaSupabase?.isReady()) {
-    try {
-      const files = await window.folhaSupabase.listStudyFiles();
-      if (files) {
-        return files;
-      }
-    } catch (error) {
-      console.warn("Arquivos do Supabase indisponíveis, usando salvamento antigo.", error);
-    }
+  if (!window.folhaSupabase?.isReady()) {
+    throw new Error("Supabase indisponível.");
   }
+  const [online, local, user] = await Promise.all([
+    window.folhaSupabase.listStudyFiles(),
+    getLocalSavedFiles(),
+    window.folhaSupabase.currentUser().catch(() => null),
+  ]);
+  currentUserId = user?.id || "";
+  return [...(online || []), ...local];
+}
 
-  try {
-    const payload = await fetchJson("/api/saved");
-    return (payload.files || []).map((file) => ({ ...file, online: true }));
-  } catch (error) {
-    console.warn("Arquivos online indisponíveis, usando navegador.", error);
-    return (await getLocalSavedFiles()).map((file) => ({ ...file, online: false }));
+function canDelete(file) {
+  if (file.local) {
+    return true;
   }
+  return Boolean(currentUserId) && (!file.userId || file.userId === currentUserId);
 }
 
 async function deleteFile(file) {
-  if (file.supabase && window.folhaSupabase?.isReady()) {
-    await window.folhaSupabase.deleteStudyFile(file);
+  if (file.local) {
+    const db = await openSavedDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).delete(file.id);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
     return;
   }
-
-  if (file.online) {
-    await fetchJson(`/api/saved?id=${encodeURIComponent(file.id)}`, { method: "DELETE" });
-    return;
-  }
-  const db = await openSavedDb();
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).delete(file.id);
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
+  await window.folhaSupabase.deleteStudyFile(file);
 }
 
 function formatDate(value) {
@@ -258,7 +253,10 @@ function closeDeleteModal() {
 }
 
 function shareUrl(file) {
-  const url = new URL(window.location.href);
+  if (file.pdfUrl) {
+    return file.pdfUrl;
+  }
+  const url = new URL("/salvos.html", window.location.origin);
   url.searchParams.set("arquivo", file.id);
   return url.toString();
 }
@@ -444,10 +442,19 @@ function renderFiles() {
 
     const status = document.createElement("span");
     status.className = "savedStatusPill";
-    status.textContent = "Concluído";
+    status.textContent = file.local ? "Só neste navegador" : "Concluído";
+    if (file.local) {
+      status.title = "Salvo apenas neste navegador por uma versão antiga. Abra, clique em Salvar e ele vai para a nuvem.";
+    }
 
     info.append(title);
-    actions.append(edit, downloadMenu, share, remove);
+    actions.append(edit, downloadMenu);
+    if (!file.local) {
+      actions.append(share);
+    }
+    if (canDelete(file)) {
+      actions.append(remove);
+    }
     item.append(info, creator, date, actions, status);
     table.append(item);
   });
@@ -498,7 +505,9 @@ confirmDeleteBtn.addEventListener("click", async () => {
   } catch (error) {
     confirmDeleteBtn.disabled = false;
     confirmDeleteBtn.textContent = "Excluir";
-    deleteModalMessage.textContent = "Não foi possível excluir esse arquivo no banco de dados. Tente novamente.";
+    deleteModalMessage.textContent = /confirmar a exclusão/i.test(error.message || "")
+      ? "Só quem criou este arquivo pode excluí-lo."
+      : "Não foi possível excluir esse arquivo no banco de dados. Tente novamente.";
   }
 });
 
@@ -529,7 +538,18 @@ document.addEventListener("click", (event) => {
   }
 });
 
-refreshFiles().catch(() => {
+function openSharedFileFromUrl() {
+  const sharedId = new URLSearchParams(window.location.search).get("arquivo");
+  if (!sharedId) {
+    return;
+  }
+  const file = savedFiles.find((item) => String(item.id) === sharedId);
+  if (file) {
+    viewFile(file);
+  }
+}
+
+refreshFiles().then(openSharedFileFromUrl).catch(() => {
   list.innerHTML = '<p class="emptyState">Não foi possível carregar os arquivos salvos.</p>';
 });
 window.folhaSupabase?.hydrateHeaderProfile();

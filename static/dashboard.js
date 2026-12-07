@@ -19,7 +19,9 @@ function formatDate(value) {
     weekday: "long",
     day: "2-digit",
     month: "long",
-  }).format(value);
+  })
+    .format(value)
+    .replace(/^./, (letter) => letter.toUpperCase());
 }
 
 function greetingText(hour) {
@@ -74,16 +76,11 @@ async function hydrateDashboardProfile() {
 }
 
 async function loadFiles() {
-  if (window.folhaSupabase?.isReady()) {
-    const files = await window.folhaSupabase.listStudyFiles().catch(() => null);
-    if (files) {
-      return files.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    }
+  if (!window.folhaSupabase?.isReady()) {
+    throw new Error("Falha ao carregar arquivos.");
   }
-  const response = await fetch("/api/saved");
-  if (!response.ok) throw new Error("Falha ao carregar arquivos.");
-  const payload = await response.json();
-  return (payload.files || []).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const files = (await window.folhaSupabase.listStudyFiles()) || [];
+  return files.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
 function renderFiles(files) {
